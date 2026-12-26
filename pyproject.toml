@@ -1,0 +1,24 @@
+[project]
+name = "graphmemory"
+version = "0.1.0"
+description = "A local knowledge graph for OpenCode and other MCP clients"
+requires-python = ">=3.12"
+dependencies = [
+    "fastembed>=0.6",
+    "fastmcp>=2.12,<4",
+    "google-genai>=1.30",
+    "pydantic>=2",
+    "pymupdf>=1.25",
+    "sqlite-vec>=0.1.6",
+    "trafilatura>=2",
+]
+
+[project.scripts]
+graphmemory = "graphmemory.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = ["pytest>=8"]

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "graphmemory": {
+        "type": "local",
+        "command": ["uv", "run", "--frozen", "graphmemory"],
+        "protocol": "legacy"
+      }
+    }
+  }
+}
