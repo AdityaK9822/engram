@@ -8,12 +8,23 @@ from .parse import chunks, documents
 def main() -> None:
     parser = argparse.ArgumentParser(description="Start the Engram stdio MCP server.")
     commands = parser.add_subparsers(dest="command")
+    graph = commands.add_parser(
+        "graph", help="Explore all memories in a local browser."
+    )
+    graph.add_argument(
+        "--no-open", action="store_true", help="Print the URL without opening it."
+    )
     add = commands.add_parser(
         "add", help="Send new text chunks to Gemini for extraction."
     )
     add.add_argument("target", help="Markdown, text file, PDF, folder, or HTTP(S) page")
     add.add_argument("--collection", default="documents")
     args = parser.parse_args()
+    if args.command == "graph":
+        from .graph import serve
+
+        serve(open_browser=not args.no_open)
+        return
     if args.command is None:
         from .server import mcp
 

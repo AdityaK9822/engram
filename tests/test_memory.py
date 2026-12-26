@@ -1,10 +1,14 @@
 import asyncio
+import json
 import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from threading import Barrier
+from threading import Barrier, Thread
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.parse import urljoin
+from urllib.request import Request, urlopen
 
 import pytest
 
@@ -12,6 +16,7 @@ from engram import cli, embeddings
 from engram.card import card
 from engram.db import connect, store, write
 from engram.extract import TRIPLES, Triple
+from engram.graph import viewer
 from engram.parse import chunks
 from engram.retrieve import recall
 
@@ -30,6 +35,43 @@ def fact(subject, obj, rel="uses", summary=""):
         rel=rel,
         dst={"type": "tool", "label": obj, "summary": summary},
     )
+
+
+def test_live_graph(db):
+    with viewer() as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = server.url
+            with urlopen(url + "data", timeout=5) as response:
+                assert response.headers["Cache-Control"] == "no-store"
+                assert json.load(response)["nodes"] == []
+            text = "Private <script>example</script>"
+            store(db, text, triples=[fact("A", "Compass")])
+            store(db, text, origin="file", title="Notes", collection="field")
+            with urlopen(url + "data", timeout=5) as response:
+                data = json.load(response)
+            assert len(data["nodes"]) == len(data["links"]) == 2
+            assert len(data["edges"]) == 1
+            assert {s["collection"] for s in data["sources"]} == {"field", "chats"}
+            assert text not in str(data)
+            with urlopen(
+                url + "source/" + data["sources"][0]["hash"], timeout=5
+            ) as response:
+                assert json.load(response)["text"] == text
+            assert not db.execute(
+                "SELECT 1 FROM nodes WHERE last_used IS NOT NULL"
+            ).fetchone()
+            for request in (
+                urljoin(url, "/data"),
+                Request(url + "data", headers={"Host": "untrusted.invalid"}),
+            ):
+                with pytest.raises(HTTPError) as error:
+                    urlopen(request, timeout=5)
+                assert error.value.code == 404
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def test_merge_and_dedupe_before_extraction(db):

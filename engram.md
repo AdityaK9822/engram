@@ -15,7 +15,7 @@ An AI agent forgets everything between sessions. Re-reading full chat history to
 context burns thousands of tokens every session, and most of it is irrelevant to the current task.
 
 ### Goal
-A personal knowledge system for a coding agent (OpenCode) that:
+A personal knowledge system for any AI agent that:
 - **Remembers everything** the user says — projects, preferences, decisions, people, facts
 - **Holds arbitrary uploaded knowledge** — files, documents, web links (like NotebookLM):
   "my room", a database's prior documentation, anything the user feeds it
@@ -57,7 +57,7 @@ Nothing ever re-reads raw history. The graph is the memory; text is only provena
 
 ### Design decisions (agreed with user)
 - **Build custom** — not mem0/Letta (we want control over the token budget and merge logic)
-- **Host**: coding agent (OpenCode), memory persists in a local file
+- **Host**: any AI agent with a stdio MCP client, memory persists in a local file
 - **Write-time cost approved**: cheap hosted model (Gemini flash / haiku class) for batch extraction
 - **One unified graph + collection tags** (not separate NotebookLM-style notebooks) — cross-links
   between collections beat isolation; `recall` takes an optional scope filter (v2 decision)
@@ -78,7 +78,8 @@ Nothing ever re-reads raw history. The graph is the memory; text is only provena
 | Layer | Choice | Rationale |
 |---|---|---|
 | Language | Python 3.12+, `uv` project | Single language, matches existing tooling |
-| Runtime | stdio MCP server (`fastmcp`) | Native tool interface for OpenCode/any MCP agent; no ports, no daemon |
+| Runtime | stdio MCP server (`fastmcp`) | Any MCP-compatible agent can use it without a network service |
+| Graph view | `uv run engram graph` | Optional read-only local browser viewer for nodes, relationships and source text |
 | Storage | SQLite (stdlib), WAL mode, one file `~/.engram/memory.db` | Zero-dep, survives restarts, trivial at 10³–10⁴ nodes |
 | Vector search | `sqlite-vec` extension in the same file | ANN in the DB we already own; ms-fast at this scale |
 | Embeddings | `fastembed` (ONNX MiniLM-L6, local) | Free, offline, deterministic; ~90MB one-time download |
@@ -91,7 +92,7 @@ Nothing ever re-reads raw history. The graph is the memory; text is only provena
 **Total dependencies: `fastmcp`, `sqlite-vec`, `fastembed`, `trafilatura`, `pymupdf`, + one extraction SDK. Six packages, no daemons.**
 
 Consequences:
-- Each OpenCode session spawns its own server process → SQLite WAL handles concurrency; in practice the agent is the only writer per session, so contention is a non-issue.
+- Agent sessions can run separate server processes. SQLite WAL supports concurrent readers and serializes writes.
 - `fastembed` model downloads once to `~/.cache`; after that the server is fully offline except extraction calls.
 
 ### 2.2 Data model
@@ -173,6 +174,7 @@ engram/
     extract.py    # triple extraction adapter (agent JSON / cheap-model call)
     retrieve.py   # embed → seeds (+scope) → BFS → budgeted render with citations
     card.py       # identity card build/cache
+    graph.py      # private local graph viewer with bundled HTML, CSS and JS
     server.py     # fastmcp tool definitions
     cli.py        # `engram add <file|url|folder> [--collection X]`
   tests/test_memory.py

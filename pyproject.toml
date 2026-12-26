@@ -1,7 +1,7 @@
 [project]
 name = "engram"
 version = "0.1.0"
-description = "A local knowledge graph for OpenCode and other MCP clients"
+description = "A persistent local knowledge graph for any AI agent"
 requires-python = ">=3.12"
 dependencies = [
     "fastembed>=0.6",

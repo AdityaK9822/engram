@@ -1,11 +1,12 @@
 # Engram
 
-A local SQLite knowledge graph shared by chat and document imports. OpenCode discovers
-the `engram` stdio server through this project's `opencode.json`. See the [implementation plan](engram.md).
+Engram is a persistent local knowledge graph for any AI agent. Chat memories and
+document imports share one SQLite database. See the [implementation plan](engram.md).
 
 ```sh
 uv sync --frozen
 uv run engram               # MCP over stdin/stdout
+uv run engram graph         # interactive local memory viewer
 uv run pytest -q            # temporary databases, simulated Gemini and URL fetch
 ```
 
@@ -14,7 +15,34 @@ or token count downloads MiniLM (~90 MB) to `~/.cache/engram`. Subsequent
 writes, recall and card generation run locally. For a separate database set
 `ENGRAM_DB` to a file path before starting the server or CLI.
 
-## Try it in OpenCode
+## Explore your memory
+
+Run `uv run engram graph` to open the live viewer, or add `--no-open` to print
+the private URL. Search for a memory, select a node to follow its relationships,
+or open a source to read the original stored text. **Refresh** reads new writes
+from SQLite. Drag the canvas to pan, scroll to zoom, and use **Fit** to reset.
+
+The viewer only listens on `127.0.0.1`. Anyone with the URL on this machine
+can read your memories while it runs. Keep the URL private and press Ctrl+C
+in the terminal to stop the viewer. No graph export or hosted API is required.
+
+## Connect an AI agent
+
+Register `engram` as a stdio MCP server in your agent's settings. For clients
+that use `mcpServers`, replace the example path with your checkout:
+
+```json
+{
+  "mcpServers": {
+    "engram": {
+      "command": "uv",
+      "args": ["run", "--directory", "/absolute/path/to/engram", "--frozen", "engram"]
+    }
+  }
+}
+```
+
+### OpenCode example
 
 In **Plan mode**, ask “Remember that we chose SQLite for this project.” Engram
 saves the decision locally through `memory_write` without a Gemini key. OpenCode’s
