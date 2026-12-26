@@ -1,5 +1,5 @@
 [project]
-name = "graphmemory"
+name = "engram"
 version = "0.1.0"
 description = "A local knowledge graph for OpenCode and other MCP clients"
 requires-python = ">=3.12"
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-graphmemory = "graphmemory.cli:main"
+engram = "engram.cli:main"
 
 [build-system]
 requires = ["hatchling"]

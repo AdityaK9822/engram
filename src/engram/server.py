@@ -8,7 +8,7 @@ from .extract import Triple
 from .parse import chunks
 from .retrieve import recall
 
-mcp = FastMCP("Graph Memory")
+mcp = FastMCP("Engram")
 
 
 @mcp.tool

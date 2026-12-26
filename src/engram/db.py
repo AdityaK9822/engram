@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 
 
 def connect() -> sqlite3.Connection:
-    path = Path(os.getenv("GRAPHMEMORY_DB", "~/.graphmemory/memory.db")).expanduser()
+    path = Path(os.getenv("ENGRAM_DB", "~/.engram/memory.db")).expanduser()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not path.exists():
         path.touch(mode=0o600, exist_ok=True)

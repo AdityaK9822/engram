@@ -8,17 +8,17 @@ from unittest.mock import patch
 
 import pytest
 
-from graphmemory import cli, embeddings
-from graphmemory.card import card
-from graphmemory.db import connect, store, write
-from graphmemory.extract import TRIPLES, Triple
-from graphmemory.parse import chunks
-from graphmemory.retrieve import recall
+from engram import cli, embeddings
+from engram.card import card
+from engram.db import connect, store, write
+from engram.extract import TRIPLES, Triple
+from engram.parse import chunks
+from engram.retrieve import recall
 
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("GRAPHMEMORY_DB", str(tmp_path / "memory.db"))
+    monkeypatch.setenv("ENGRAM_DB", str(tmp_path / "memory.db"))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with closing(connect()) as connection:
         yield connection
@@ -33,7 +33,7 @@ def fact(subject, obj, rel="uses", summary=""):
 
 
 def test_merge_and_dedupe_before_extraction(db):
-    with patch("graphmemory.db.extract") as extract:
+    with patch("engram.db.extract") as extract:
         extract.side_effect = [[fact("Rae", "Desk Lamp")], [fact("RAE", "Desk Lamps")]]
         assert store(db, "Rae uses a desk lamp.")
         assert not store(db, "Rae uses a desk lamp.")
@@ -100,7 +100,7 @@ def test_card_cache_and_invalidation(db):
     write(db, [fact("Sam", "Notebook")])
     result = card(db)
     assert "Notebook" in result and "Web tool" not in result
-    with patch("graphmemory.card._line", side_effect=AssertionError):
+    with patch("engram.card._line", side_effect=AssertionError):
         assert card(db) == result
     write(db, [fact("Sam", "Bicycle")])
     assert "Bicycle" in card(db)
@@ -132,7 +132,7 @@ def test_cli_documents_and_provenance(db, tmp_path, monkeypatch, capsys):
         for target in (str(folder), page, str(folder), page, str(folder / "room.md")):
             tag = "copies" if target.endswith(".md") else "my-room"
             monkeypatch.setattr(
-                sys, "argv", ["graphmemory", "add", target, "--collection", tag]
+                sys, "argv", ["engram", "add", target, "--collection", tag]
             )
             cli.main()
         assert generate.call_count == 4
@@ -154,7 +154,7 @@ def test_chunking_and_retry(db):
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         store(db, text)
     with (
-        patch("graphmemory.db._merge", side_effect=sqlite3.IntegrityError),
+        patch("engram.db._merge", side_effect=sqlite3.IntegrityError),
         pytest.raises(sqlite3.IntegrityError),
     ):
         store(db, text, triples=[fact("Sam", "Ski")])
@@ -181,7 +181,7 @@ def test_two_writers(db):
 def test_mcp(db):
     from fastmcp import Client
 
-    from graphmemory.server import mcp
+    from engram.server import mcp
 
     async def exercise():
         async with Client(mcp) as client:
@@ -193,7 +193,7 @@ def test_mcp(db):
             }
             args = {"triples": [fact("Rae", "Compass").model_dump()]}
             assert (await client.call_tool("memory_write", args)).data
-            with patch("graphmemory.db.extract", return_value=[fact("Rae", "Map")]):
+            with patch("engram.db.extract", return_value=[fact("Rae", "Map")]):
                 assert (
                     await client.call_tool("memory_ingest", {"text": "Rae uses a map."})
                 ).data == 1
