@@ -90,11 +90,12 @@ def test_merge_and_dedupe_before_extraction(db):
 def test_semantic_recall_budget_and_usage(db):
     write(db, [fact("Rae", "Noise cancelling headphones"), fact("Lee", "PostgreSQL")])
     query = "How can I block out sound?"
-    assert recall(db, query, budget=1) == ""
+    short = recall(db, query, budget=1)
+    assert short.status == "partial" and short.truncated and not short.facts
     assert not db.execute("SELECT 1 FROM edges WHERE last_used IS NOT NULL").fetchone()
     result = recall(db, query, budget=40)
-    assert "headphones" in result and "PostgreSQL" not in result
-    assert embeddings.tokens(result) <= 40
+    assert "headphones" in result.facts and "PostgreSQL" not in result.facts
+    assert embeddings.tokens(result.facts) <= 40
     assert db.execute("SELECT count(last_used) FROM nodes").fetchone()[0] == 2
     assert db.execute("SELECT count(last_used) FROM edges").fetchone()[0] == 1
     assert embeddings.tokens("test " * 500) == 500
@@ -117,19 +118,21 @@ def test_fts_two_hops_and_scoped_evidence(db, monkeypatch):
     write(db, [fact("Leslie", "Lamp"), fact("Leslie", "Drill")])
     # Force keyword-only seeding, so Leslie is two hops away and Drill is three.
     monkeypatch.setattr(embeddings, "embed", lambda _: [bytes(384 * 4)])
-    scoped = recall(db, "X9Q", scope="room")
+    scoped = recall(db, "X9Q", scope="room").facts
     assert (
         "Warm light" in scoped
         and "Lamp in the lab" in scoped
         and "Room notes" in scoped
     )
     assert all(s not in scoped for s in ("Private", "Hidden", "Leslie", "repairs"))
-    assert not recall(db, "X9Q", scope=["missing"])
-    both = recall(db, "X9Q", scope=["room", "chats"])
+    assert recall(db, "X9Q", scope=["missing"]).status == "no_match"
+    both = recall(db, "X9Q", scope=["room", "chats"]).facts
     assert "Leslie" in both and "repairs" in both and "Drill" not in both
 
 
 def test_card_cache_and_invalidation(db):
+    db.execute("INSERT INTO meta VALUES('card','old cached card')")
+    db.commit()
     assert card(db) == ""
     store(
         db,
@@ -138,14 +141,64 @@ def test_card_cache_and_invalidation(db):
         collection="docs",
         triples=[fact("Rae", "Web tool")],
     )
-    assert card(db) == ""
+    assert "Collections: docs" in card(db) and "Web tool" not in card(db)
     write(db, [fact("Sam", "Notebook")])
     result = card(db)
-    assert "Notebook" in result and "Web tool" not in result
+    assert "Tools and devices: Notebook" in result and "Web tool" not in result
+    assert "People: Sam" in result and "chats" in result
     with patch("engram.card._line", side_effect=AssertionError):
         assert card(db) == result
     write(db, [fact("Sam", "Bicycle")])
     assert "Bicycle" in card(db)
+    assert embeddings.tokens(card(db)) <= 200
+
+
+def test_music_recommendation(db):
+    query = "What should I use for music listening?"
+    assert recall(db, query).status == "no_match"
+    write(db, [fact("Rae", "MacBook M4", "owns", "Laptop used for coding")])
+    missing = recall(db, query)
+    assert missing.status == "no_match" and not missing.facts
+    write(
+        db,
+        [fact("Rae", "AirPods Pro", "owns", "Wireless earbuds for listening to music")],
+    )
+    assert "AirPods Pro" in card(db)
+    found = recall(db, query)
+    assert found.status == "strong"
+    assert "AirPods Pro" in found.facts and "MacBook" not in found.facts
+    assert recall(db, "AirPods Pro", scope="docs").status == "no_match"
+
+
+def test_relevance_and_conflicts_are_scoped(db):
+    write(db, [fact("Rae", "Compass", "owns"), fact("Rae", "Map", "owns")])
+    assert recall(db, "Rae").status == "strong"
+    store(
+        db,
+        "Rae no longer owns a compass.",
+        origin="file",
+        collection="updates",
+        triples=[fact("Rae", "Compass", "not_owns")],
+    )
+    both = recall(db, "Compass")
+    assert both.status == "conflict"
+    assert "-owns->" in both.facts and "-not_owns->" in both.facts
+    limited = recall(db, "Compass", budget=1)
+    assert limited.status == "conflict" and limited.truncated and not limited.facts
+    assert recall(db, "Compass", scope="chats").status == "strong"
+    assert recall(db, "Compass", scope="updates").status == "strong"
+    write(
+        db,
+        [fact("Lee", "Atlas", "primary_editor"), fact("Lee", "Vim", "primary_editor")],
+    )
+    assert recall(db, "Lee").status == "conflict"
+
+
+def test_weak_match_and_card_budget(db):
+    write(db, [fact("Rae", "AirPods Pro")])
+    result = recall(db, "audio devices, headphones, speakers, music preferences")
+    assert result.status == "partial" and "AirPods Pro" in result.facts
+    write(db, [fact("Rae", f"Device {i}", summary="Long " * 80) for i in range(20)])
     assert embeddings.tokens(card(db)) <= 200
 
 
@@ -185,7 +238,7 @@ def test_cli_documents_and_provenance(db, tmp_path, monkeypatch, capsys):
             "SELECT title,location,collection FROM locations WHERE origin='url'"
         ).fetchone()
     ) == ("example.org", page, "my-room")
-    assert "room.md" in recall(db, "Lamp", scope="copies")
+    assert "room.md" in recall(db, "Lamp", scope="copies").facts
 
 
 def test_chunking_and_retry(db):
@@ -227,6 +280,7 @@ def test_mcp(db):
 
     async def exercise():
         async with Client(mcp) as client:
+            assert "memory_recall" in client.initialize_result.instructions
             assert {t.name for t in await client.list_tools()} == {
                 "memory_write",
                 "memory_recall",
@@ -240,9 +294,8 @@ def test_mcp(db):
                     await client.call_tool("memory_ingest", {"text": "Rae uses a map."})
                 ).data == 1
             assert "Map" in (await client.call_tool("memory_card", {})).data
-            assert (
-                "Compass"
-                in (await client.call_tool("memory_recall", {"query": "Compass"})).data
-            )
+            result = await client.call_tool("memory_recall", {"query": "Compass"})
+            assert result.structured_content["status"] == "strong"
+            assert "Compass" in result.structured_content["facts"]
 
     asyncio.run(exercise())

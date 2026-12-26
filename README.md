@@ -42,6 +42,53 @@ that use `mcpServers`, replace the example path with your checkout:
 }
 ```
 
+### How agents discover memories
+
+Engram sends instructions during MCP initialization. They ask the agent to call
+`memory_card()` once per session and search **before** making a personalized
+recommendation, even when the card omits that topic. Clients decide whether
+to follow these instructions. If yours ignores them, copy the guidance from
+[AGENTS.md](AGENTS.md) into its agent instructions.
+
+The card lists recent collection names, examples of chat topics grouped by
+type, and selected chat facts in up to 200 MiniLM tokens. It is a partial
+index. A new document makes its collection discoverable without including
+the document text in the card.
+
+For “What should I use for music listening?”, the agent can search for
+“headphones, earbuds, speakers, audio equipment”. Owning a laptop alone
+doesn't establish a listening preference. If the search turns up no useful
+evidence, the agent should ask which audio devices you have.
+
+### Recall response (v2)
+
+`memory_recall(query, budget=800, scope=None)` now returns a structured
+object. Clients that previously consumed a string should read `facts` and
+check `status` and `truncated`:
+
+```json
+{"status": "no_match", "facts": "", "truncated": false}
+```
+
+| Status | How to use the results |
+|---|---|
+| `strong` | Verify that the cited facts answer the question. |
+| `partial` | Try synonyms or ask for the missing detail. |
+| `no_match` | No relevant facts found in this scope. Ask before assuming. |
+| `conflict` | Show the disagreement and ask which fact is current. |
+
+If `truncated` is true, narrow the search or raise the budget before deciding.
+Relevance is a heuristic: a direct match on all meaningful keywords or a
+cosine similarity of at least 0.50 can qualify as strong. This measures topic
+similarity, not the truth of a fact. Conflict detection covers explicit opposites
+such as `owns` and `not_owns` and selected single-value relations such as
+`primary_editor`. It cannot detect every contradiction in free text.
+
+Recall combines semantic and keyword search with up to two graph hops.
+`scope` accepts a collection name or list. Citations, summaries and snippets
+come from that scope. The budget covers `facts` in MiniLM WordPiece tokens;
+your model's count and response metadata add separate costs.
+
 ### OpenCode example
 
 In **Plan mode**, ask “Remember that we chose SQLite for this project.” Engram
@@ -63,11 +110,8 @@ call `memory_write` with:
 }
 ```
 
-`memory_recall(query, budget=800, scope=None)` combines cosine similarity and FTS5
-with up to two graph hops. Scope accepts a collection name or list. Citations,
-summaries and snippets come from that scope. Budgets count MiniLM WordPiece
-tokens; your chat model's count can differ. `memory_card()` caches up to 200
-tokens of chat facts. Writes return `true` for new content and `false` on replay.
+Writes return `true` for new content and `false` on replay. Add a short category
+or use case to the summary so the device is easier to find by description.
 
 ## Import text with Gemini
 

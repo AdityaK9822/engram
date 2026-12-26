@@ -154,8 +154,8 @@ def store(
             "INSERT OR IGNORE INTO locations VALUES(?,?,?,?,?)",
             (source, origin, title, location, collection.strip()),
         ).rowcount
-        if linked and origin == "chat":
-            db.execute("DELETE FROM meta WHERE key='card'")
+        if linked:
+            db.execute("DELETE FROM meta WHERE key IN ('card','card:v2')")
         if not added:
             return bool(linked)
         ids = {

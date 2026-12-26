@@ -139,8 +139,8 @@ parent document at render time.
 
 | Tool | Cost | Purpose |
 |---|---|---|
-| `memory_card()` | ~200 tok | Session start: top user nodes, active projects, standing preferences, open threads |
-| `memory_recall(query, budget=800, scope=None)` | bounded | The private "websearch": embed query → sqlite-vec top-k (k≈8) seeds → BFS 1–2 hops → render facts + snippets, hard token cap; `scope` narrows to collection(s) (e.g. only "my-room"); bumps `last_used` on everything returned |
+| `memory_card()` | ≤200 tok | Session start: collection names, grouped examples of chat topics and selected personal facts |
+| `memory_recall(query, budget=800, scope=None)` | bounded | Search scoped vectors and keywords, expand up to two hops and return `{status, facts, truncated}` with citations. |
 | `memory_write(triples)` | ~0 extra | Agent emits notable facts mid-conversation itself — no separate API call |
 | `memory_ingest(text)` | cheap LLM, batch | Session-end extraction via cheap model; hash-dedupe makes re-ingest free |
 | *(CLI, not MCP)* `engram add <file\|url\|folder> [--collection X]` | cheap LLM, batch | The second input path: parse (trafilatura/pymupdf) → chunk → extract → merge into graph with the given collection tag |
@@ -154,15 +154,16 @@ parent document at render time.
 
 ### 2.5 Read path
 1. Embed query → vector top-k seeds (+ FTS5 keyword union); `scope` filter, if given, restricts seeds to that collection
-2. BFS 1–2 hops from seeds
+2. BFS 1–2 hops from seeds. Skip expansion through an incidental person node so unrelated belongings stay out of the results.
 3. Render `(label) -rel-> (label)` lines + node summaries + best source snippet **with citation** ("from Room notes", "from wiki.example.com")
 4. Stop at token budget — irrelevant memories never leave the disk
 5. Bump `last_used` on returned nodes/edges (this is the decay signal, free)
+6. Report `strong`, `partial`, `no_match` or `conflict`. Relevance comes from the query match, independently of how often an edge was recorded. Flag truncated results separately.
 
 ### 2.6 Identity card
-- Incrementally maintained: top-degree nodes about the user, their projects, standing preferences, open threads
-- Regenerated only when its source facts change (dirty flag in `meta`), otherwise cached
-- Loaded once per session start via `memory_card()` — this is the "it remembers me" moment
+- Group chat topics by entity type, list collection names and reserve space for high-priority chat facts.
+- Cache in `meta` and invalidate on new chat or collection links.
+- MCP server instructions request `memory_card()` once per session and `memory_recall()` before personalized answers, including topics absent from the card. Clients control tool invocation.
 
 ### 2.7 Repository layout
 ```

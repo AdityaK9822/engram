@@ -2,6 +2,9 @@ import json
 import re
 import sqlite3
 import time
+from typing import Literal
+
+from pydantic import BaseModel
 
 from . import embeddings
 
@@ -23,7 +26,58 @@ NEIGHBORS = FACTS.format(
 )
 
 
-def _seeds(db, query: str, scope: str | None) -> list[str]:
+class RecallResult(BaseModel):
+    status: Literal["strong", "partial", "no_match", "conflict"]
+    facts: str = ""
+    truncated: bool = False
+
+
+_STOP = {
+    "a",
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "be",
+    "by",
+    "can",
+    "could",
+    "did",
+    "do",
+    "does",
+    "for",
+    "from",
+    "have",
+    "how",
+    "i",
+    "in",
+    "is",
+    "it",
+    "me",
+    "my",
+    "of",
+    "on",
+    "or",
+    "should",
+    "that",
+    "the",
+    "this",
+    "to",
+    "use",
+    "was",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "will",
+    "with",
+    "would",
+}
+
+
+def _seeds(db, query: str, scope: str | None) -> dict[str, float]:
     params = {"scope": scope, "vector": embeddings.embed([query])[0]}
     vectors = db.execute(
         f"""SELECT n.node_id, min(vec_distance_cosine(n.embedding,:vector)) AS distance
@@ -32,18 +86,41 @@ def _seeds(db, query: str, scope: str | None) -> list[str]:
             ORDER BY distance LIMIT 8""",
         params,
     )
-    seeds = [row[0] for row in vectors]
-    words = re.findall(r"\w+", query)[:32]
+    seeds = {row[0]: 1 - row[1] for row in vectors}
+    words = set(re.findall(r"\w+", query.casefold())[:32]) - _STOP
     if words:
         params["terms"] = " OR ".join(f'"{word}"' for word in words)
         matches = db.execute(
-            f"""SELECT n.node_id FROM keywords k JOIN node_sources n ON n.rowid=k.rowid
+            f"""SELECT n.node_id,n.label,n.summary FROM keywords k JOIN node_sources n ON n.rowid=k.rowid
                 JOIN locations l USING(source_hash)
                 WHERE keywords MATCH :terms AND {SCOPE} ORDER BY rank LIMIT 8""",
             params,
         )
-        seeds.extend(row[0] for row in matches)
-    return list(dict.fromkeys(seeds))
+        for node_id, label, summary in matches:
+            tokens = set(re.findall(r"\w+", f"{label} {summary}".casefold()))
+            # One keyword from a long query is only a lead.
+            score = 1.0 if words <= tokens else 0.3
+            seeds[node_id] = max(seeds.get(node_id, 0), score)
+    return dict(sorted(seeds.items(), key=lambda pair: -pair[1]))
+
+
+def _conflict(edges: set[tuple[str, str, str]]) -> bool:
+    """Recognize explicit opposites and competing values for singular facts."""
+    singular = {}
+    for src, rel, dst in edges:
+        if (src, "not_" + rel, dst) in edges:
+            return True
+        if rel.startswith(("does_not_", "no_longer_")):
+            verb = rel.split("_", 2)[2]
+            if any((src, v, dst) in edges for v in (verb, verb + "s")):
+                return True
+        single = rel.startswith(("favorite_", "primary_")) or rel in {
+            "born_in",
+            "birth_date",
+        }
+        if single and singular.setdefault((src, rel), dst) != dst:
+            return True
+    return False
 
 
 def _line(row: sqlite3.Row, remaining: int, *, snippet: bool) -> str:
@@ -69,20 +146,24 @@ def recall(
     query: str,
     budget: int = 800,
     scope: str | list[str] | None = None,
-) -> str:
-    if (
-        budget <= 0
-        or not query.strip()
-        or not db.execute("SELECT 1 FROM edges LIMIT 1").fetchone()
-    ):
-        return ""
+) -> RecallResult:
+    if not query.strip():
+        raise ValueError("Provide a topic to recall.")
+    if budget <= 0:
+        raise ValueError("Recall budget must be positive.")
+    if not db.execute("SELECT 1 FROM edges LIMIT 1").fetchone():
+        return RecallResult(status="no_match")
     if isinstance(scope, str):
         scope = [scope]
     selected = json.dumps(scope) if scope is not None else None
-    frontier = _seeds(db, query, selected)
+    scores = _seeds(db, query, selected)
+    frontier = list(scores)
     visited = set(frontier)
     hits = set()
+    candidates = set()
     lines = []
+    truncated = False
+    best = 0.0
     for _ in range(2):
         if not frontier or budget <= 0:
             break
@@ -92,22 +173,29 @@ def recall(
               WHERE {SCOPE}
               GROUP BY f.key, e.src, e.rel, e.dst
               ORDER BY f.key, e.confidence DESC, weight DESC, e.last_used DESC, max(s.created) DESC
-              LIMIT 128""",
+              LIMIT 129""",
             {"ids": json.dumps(frontier), "scope": selected},
         )
         frontier = []
-        for row in rows:
+        for index, row in enumerate(rows):
+            if index == 128:
+                truncated = True
+                break
             edge = (row["src"], row["rel"], row["dst"])
-            if edge in hits:
+            if edge in candidates:
                 continue
+            candidates.add(edge)
             line = _line(row, budget, snippet=True)
             if not line:
+                truncated = True
                 continue
             lines.append(line)
             budget -= embeddings.tokens(line)
             hits.add(edge)
+            best = max(best, scores.get(row["src"], 0), scores.get(row["dst"], 0))
             for node in (row["src"], row["dst"]):
-                if node not in visited:
+                # Sharing an owner does not make two possessions relevant to each other.
+                if node not in visited and not node.startswith("person/"):
                     visited.add(node)
                     frontier.append(node)
     if hits:
@@ -121,4 +209,12 @@ def recall(
                 "UPDATE edges SET last_used=? WHERE src=? AND rel=? AND dst=?",
                 [(now, *edge) for edge in hits],
             )
-    return "\n".join(lines)
+    if _conflict(candidates):
+        status = "conflict"
+    elif best >= 0.5:
+        status = "strong"
+    elif hits or truncated:
+        status = "partial"
+    else:
+        status = "no_match"
+    return RecallResult(status=status, facts="\n".join(lines), truncated=truncated)
