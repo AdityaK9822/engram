@@ -1,23 +1,23 @@
-# Engram
+# Pre-Cortex
 
-Engram is a persistent local knowledge graph for any AI agent. Chat memories and
-document imports share one SQLite database. See the [implementation plan](engram.md).
+Pre-Cortex is a persistent local knowledge graph for any AI agent. Chat memories and
+document imports share one SQLite database. See the [implementation plan](pre-cortex.md).
 
 ```sh
 uv sync --frozen
-uv run engram               # MCP over stdin/stdout
-uv run engram graph         # interactive local memory viewer
+uv run pre-cortex           # MCP over stdin/stdout
+uv run pre-cortex graph     # interactive local memory viewer
 uv run pytest -q            # temporary databases, simulated Gemini and URL fetch
 ```
 
 Use Python 3.12 with SQLite extension loading and FTS5 enabled. The first embedding
-or token count downloads MiniLM (~90 MB) to `~/.cache/engram`. Subsequent
+or token count downloads MiniLM (~90 MB) to `~/.cache/pre-cortex`. Subsequent
 writes, recall and card generation run locally. For a separate database set
-`ENGRAM_DB` to a file path before starting the server or CLI.
+`PRE_CORTEX_DB` to a file path before starting the server or CLI.
 
 ## Explore your memory
 
-Run `uv run engram graph` to open the live viewer, or add `--no-open` to print
+Run `uv run pre-cortex graph` to open the live viewer, or add `--no-open` to print
 the private URL. Search for a memory, select a node to follow its relationships,
 or open a source to read the original stored text. **Refresh** reads new writes
 from SQLite. Drag the canvas to pan, scroll to zoom, and use **Fit** to reset.
@@ -28,15 +28,15 @@ in the terminal to stop the viewer. No graph export or hosted API is required.
 
 ## Connect an AI agent
 
-Register `engram` as a stdio MCP server in your agent's settings. For clients
+Register `pre-cortex` as a stdio MCP server in your agent's settings. For clients
 that use `mcpServers`, replace the example path with your checkout:
 
 ```json
 {
   "mcpServers": {
-    "engram": {
+    "pre-cortex": {
       "command": "uv",
-      "args": ["run", "--directory", "/absolute/path/to/engram", "--frozen", "engram"]
+      "args": ["run", "--directory", "/absolute/path/to/pre-cortex", "--frozen", "pre-cortex"]
     }
   }
 }
@@ -44,7 +44,7 @@ that use `mcpServers`, replace the example path with your checkout:
 
 ### How agents discover memories
 
-Engram sends instructions during MCP initialization. They ask the agent to call
+Pre-Cortex sends instructions during MCP initialization. They ask the agent to call
 `memory_card()` once per session and search **before** making a personalized
 recommendation, even when the card omits that topic. Clients decide whether
 to follow these instructions. If yours ignores them, copy the guidance from
@@ -91,7 +91,7 @@ your model's count and response metadata add separate costs.
 
 ### OpenCode example
 
-In **Plan mode**, ask “Remember that we chose SQLite for this project.” Engram
+In **Plan mode**, ask “Remember that we chose SQLite for this project.” Pre-Cortex
 saves the decision locally through `memory_write` without a Gemini key. OpenCode’s
 usual restrictions on editing project files still apply. The included
 `opencode.json` and `AGENTS.md` configure this behavior for this checkout.
@@ -120,9 +120,9 @@ and `add` send **the full text of new chunks** to Gemini 3.1 Flash-Lite. Check y
 account's pricing and data-use settings before importing private material.
 
 ```sh
-uv run engram add ~/notes/room.md --collection my-room
-uv run engram add ~/notes/manuals --collection db-docs
-uv run engram add https://example.org/guide --collection db-docs
+uv run pre-cortex add ~/notes/room.md --collection my-room
+uv run pre-cortex add ~/notes/manuals --collection db-docs
+uv run pre-cortex add https://example.org/guide --collection db-docs
 ```
 
 Folders include `.md`, `.txt` and text-based `.pdf` files recursively, skipping
@@ -132,7 +132,7 @@ Retrying resumes from unsaved chunks. Identical text added elsewhere shares
 the extraction while retaining each source location. Repeated facts in distinct
 chunks strengthen the same edge.
 
-The database at `~/.engram/memory.db` stores **plaintext** source text and
+The database at `~/.pre-cortex/memory.db` stores **plaintext** source text and
 locations. Collections filter retrieval; anyone with database access can read
 all collections. Similarity above 0.85 can merge different entities of the same
 type. There is no automated deletion or replacement of old facts yet.

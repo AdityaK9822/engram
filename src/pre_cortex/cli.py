@@ -6,7 +6,7 @@ from .parse import chunks, documents
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Start the Engram stdio MCP server.")
+    parser = argparse.ArgumentParser(description="Start the Pre-Cortex stdio MCP server.")
     commands = parser.add_subparsers(dest="command")
     graph = commands.add_parser(
         "graph", help="Explore all memories in a local browser."
@@ -49,4 +49,4 @@ def main() -> None:
                         skipped += 1
                 print(f"{title}: {added} chunks added, {skipped} skipped")
     except (OSError, ValueError, RuntimeError) as exc:
-        parser.exit(1, f"engram: {exc}\n")
+        parser.exit(1, f"pre-cortex: {exc}\n")

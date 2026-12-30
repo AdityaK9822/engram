@@ -116,7 +116,7 @@ def viewer() -> ThreadingHTTPServer:
 
 def serve(*, open_browser: bool) -> None:
     with viewer() as server:
-        print(f"Private Engram viewer: {server.url}\nPress Ctrl+C to stop.", flush=True)
+        print(f"Private Pre-Cortex viewer: {server.url}\nPress Ctrl+C to stop.", flush=True)
         if open_browser:
             webbrowser.open(server.url)
         try:

@@ -12,18 +12,18 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from engram import cli, embeddings
-from engram.card import card
-from engram.db import connect, store, write
-from engram.extract import TRIPLES, Triple
-from engram.graph import viewer
-from engram.parse import chunks
-from engram.retrieve import recall
+from pre_cortex import cli, embeddings
+from pre_cortex.card import card
+from pre_cortex.db import connect, store, write
+from pre_cortex.extract import TRIPLES, Triple
+from pre_cortex.graph import viewer
+from pre_cortex.parse import chunks
+from pre_cortex.retrieve import recall
 
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("ENGRAM_DB", str(tmp_path / "memory.db"))
+    monkeypatch.setenv("PRE_CORTEX_DB", str(tmp_path / "memory.db"))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with closing(connect()) as connection:
         yield connection
@@ -75,7 +75,7 @@ def test_live_graph(db):
 
 
 def test_merge_and_dedupe_before_extraction(db):
-    with patch("engram.db.extract") as extract:
+    with patch("pre_cortex.db.extract") as extract:
         extract.side_effect = [[fact("Rae", "Desk Lamp")], [fact("RAE", "Desk Lamps")]]
         assert store(db, "Rae uses a desk lamp.")
         assert not store(db, "Rae uses a desk lamp.")
@@ -146,7 +146,7 @@ def test_card_cache_and_invalidation(db):
     result = card(db)
     assert "Tools and devices: Notebook" in result and "Web tool" not in result
     assert "People: Sam" in result and "chats" in result
-    with patch("engram.card._line", side_effect=AssertionError):
+    with patch("pre_cortex.card._line", side_effect=AssertionError):
         assert card(db) == result
     write(db, [fact("Sam", "Bicycle")])
     assert "Bicycle" in card(db)
@@ -227,7 +227,7 @@ def test_cli_documents_and_provenance(db, tmp_path, monkeypatch, capsys):
         for target in (str(folder), page, str(folder), page, str(folder / "room.md")):
             tag = "copies" if target.endswith(".md") else "my-room"
             monkeypatch.setattr(
-                sys, "argv", ["engram", "add", target, "--collection", tag]
+                sys, "argv", ["pre_cortex", "add", target, "--collection", tag]
             )
             cli.main()
         assert generate.call_count == 4
@@ -249,7 +249,7 @@ def test_chunking_and_retry(db):
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         store(db, text)
     with (
-        patch("engram.db._merge", side_effect=sqlite3.IntegrityError),
+        patch("pre_cortex.db._merge", side_effect=sqlite3.IntegrityError),
         pytest.raises(sqlite3.IntegrityError),
     ):
         store(db, text, triples=[fact("Sam", "Ski")])
@@ -276,7 +276,7 @@ def test_two_writers(db):
 def test_mcp(db):
     from fastmcp import Client
 
-    from engram.server import mcp
+    from pre_cortex.server import mcp
 
     async def exercise():
         async with Client(mcp) as client:
@@ -289,7 +289,7 @@ def test_mcp(db):
             }
             args = {"triples": [fact("Rae", "Compass").model_dump()]}
             assert (await client.call_tool("memory_write", args)).data
-            with patch("engram.db.extract", return_value=[fact("Rae", "Map")]):
+            with patch("pre_cortex.db.extract", return_value=[fact("Rae", "Map")]):
                 assert (
                     await client.call_tool("memory_ingest", {"text": "Rae uses a map."})
                 ).data == 1

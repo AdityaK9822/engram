@@ -531,39 +531,6 @@ wheels = [
 ]
 
 [[package]]
-name = "engram"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "fastembed" },
-    { name = "fastmcp" },
-    { name = "google-genai" },
-    { name = "pydantic" },
-    { name = "pymupdf" },
-    { name = "sqlite-vec" },
-    { name = "trafilatura" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastembed", specifier = ">=0.6" },
-    { name = "fastmcp", specifier = ">=2.12,<4" },
-    { name = "google-genai", specifier = ">=1.30" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pymupdf", specifier = ">=1.25" },
-    { name = "sqlite-vec", specifier = ">=0.1.6" },
-    { name = "trafilatura", specifier = ">=2" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8" }]
-
-[[package]]
 name = "exceptiongroup"
 version = "1.3.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1579,6 +1546,39 @@ sdist = { url = "https://files.pythonhosted.org/packages/bf/db/7fc19e6f2dc92a966
 wheels = [
     { url = "https://files.pythonhosted.org/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl", hash = "sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec", size = 27082 },
 ]
+
+[[package]]
+name = "pre-cortex"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "fastembed" },
+    { name = "fastmcp" },
+    { name = "google-genai" },
+    { name = "pydantic" },
+    { name = "pymupdf" },
+    { name = "sqlite-vec" },
+    { name = "trafilatura" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastembed", specifier = ">=0.6" },
+    { name = "fastmcp", specifier = ">=2.12,<4" },
+    { name = "google-genai", specifier = ">=1.30" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pymupdf", specifier = ">=1.25" },
+    { name = "sqlite-vec", specifier = ">=0.1.6" },
+    { name = "trafilatura", specifier = ">=2" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]
 name = "protobuf"

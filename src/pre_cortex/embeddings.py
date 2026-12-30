@@ -9,7 +9,7 @@ def _model():
 
     return TextEmbedding(
         "sentence-transformers/all-MiniLM-L6-v2",
-        cache_dir=str(Path.home() / ".cache/engram"),
+        cache_dir=str(Path.home() / ".cache/pre-cortex"),
     )
 
 

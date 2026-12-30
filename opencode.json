@@ -3,15 +3,15 @@
   "agents": {
     "plan": {
       "permissions": [
-        { "action": "engram_memory_write", "resource": "*", "effect": "allow" }
+        { "action": "pre-cortex_memory_write", "resource": "*", "effect": "allow" }
       ]
     }
   },
   "mcp": {
     "servers": {
-      "engram": {
+      "pre-cortex": {
         "type": "local",
-        "command": ["uv", "run", "--frozen", "engram"],
+        "command": ["uv", "run", "--frozen", "pre-cortex"],
         "protocol": "legacy"
       }
     }

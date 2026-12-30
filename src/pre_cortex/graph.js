@@ -198,7 +198,7 @@ function showSource(source) {
         panel.scrollTop += details.getBoundingClientRect().top - panel.getBoundingClientRect().top;
       }
     } catch {
-      text.textContent = "Could not read source. Check that Engram is running and reopen this entry.";
+      text.textContent = "Could not read source. Check that Pre-Cortex is running and reopen this entry.";
     }
   };
   panel.append(details);
@@ -315,7 +315,7 @@ async function refresh() {
     if (current) inspect(current);
     else browse(mode);
   } catch {
-    $("notice").textContent = "Could not refresh. Check that engram graph is running and open its current URL.";
+    $("notice").textContent = "Could not refresh. Check that pre-cortex graph is running and open its current URL.";
   } finally {
     $("refresh").disabled = false;
   }

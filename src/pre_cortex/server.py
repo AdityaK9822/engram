@@ -24,7 +24,7 @@ categories in summaries. Preserve explicit negatives as not_<positive relation>.
 Exclude secrets and anything the user asks to keep out of memory. Only use
 memory_ingest for text the user approves sending to Gemini."""
 
-mcp = FastMCP("Engram", instructions=INSTRUCTIONS)
+mcp = FastMCP("Pre-Cortex", instructions=INSTRUCTIONS)
 
 
 @mcp.tool
