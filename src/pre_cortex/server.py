@@ -38,9 +38,10 @@ def memory_card() -> str:
 def memory_recall(
     query: str, budget: int = 800, scope: str | list[str] | None = None
 ) -> RecallResult:
-    """Search before personal recommendations. Return relevance, cited facts and truncation.
+    """Search before personal recommendations and return prompt-relevant cited facts.
 
-    Scope is a collection name or list. If evidence is missing or conflicting, ask the user.
+    Pass the user's topic or question as query. Scope is a collection name or list.
+    If evidence is missing or conflicting, ask the user.
     """
     with closing(connect()) as db:
         return recall(db, query, budget, scope)
@@ -48,7 +49,10 @@ def memory_recall(
 
 @mcp.tool
 def memory_write(triples: list[Triple]) -> bool:
-    """Save durable chat facts locally. Supply src and dst entities with type and label, and a rel verb."""
+    """Save agent-supplied facts locally and resolve links to existing entities.
+
+    Supply src and dst entities with type and label, and a rel verb.
+    """
     with closing(connect()) as db:
         return write(db, triples)
 

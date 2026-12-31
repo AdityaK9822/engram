@@ -89,6 +89,26 @@ Recall combines semantic and keyword search with up to two graph hops.
 come from that scope. The budget covers `facts` in MiniLM WordPiece tokens;
 your model's count and response metadata add separate costs.
 
+### Local graph and recall decisions
+
+With Ollama running on `127.0.0.1:11434` and `tev1:4b` installed
+(`ollama pull tev1:4b`), the existing MCP tools use its decision API:
+
+- `memory_write` takes facts already structured by the connected agent. Exact
+  aliases are reused directly. For an ambiguous entity, `tev1` can link it to a
+  nearby same-type node or leave it separate. The submitted relationship and
+  its provenance are saved either way.
+- `memory_recall` takes the agent's question or topic. Local search finds
+  candidate facts in the requested scope; `tev1` ranks a small shortlist for
+  that question. The result comes back through the MCP tool call with citations
+  and the same response fields. Conflicting evidence keeps the original
+  retrieval order.
+
+No extraction model is needed for `memory_write`. If Ollama is unavailable or
+the model is uncertain, ambiguous entities stay separate and recall keeps its
+original ranking for undecided facts. The existing raw-text import commands
+below still use Gemini and require separate approval for text sent to it.
+
 ### OpenCode example
 
 In **Plan mode**, ask “Remember that we chose SQLite for this project.” Pre-Cortex

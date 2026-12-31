@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from pre_cortex import cli, embeddings
+from pre_cortex import cli, decide, embeddings
 from pre_cortex.card import card
 from pre_cortex.db import connect, store, write
 from pre_cortex.extract import TRIPLES, Triple
@@ -25,6 +25,8 @@ from pre_cortex.retrieve import recall
 def db(tmp_path, monkeypatch):
     monkeypatch.setenv("PRE_CORTEX_DB", str(tmp_path / "memory.db"))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr("pre_cortex.db.choose", lambda *_: None)
+    monkeypatch.setattr("pre_cortex.retrieve.choose", lambda *_: None)
     with closing(connect()) as connection:
         yield connection
 
@@ -85,6 +87,86 @@ def test_merge_and_dedupe_before_extraction(db):
     (edge,) = db.execute("SELECT * FROM edges")
     assert edge["hits"] == 2 and 0.5 < edge["confidence"] <= 1
     assert db.execute("SELECT count(*) FROM edge_sources").fetchone()[0] == 2
+
+
+def test_agent_write_resolves_links_without_merging_on_failure(db, monkeypatch):
+    write(db, [fact("Rae", "Desk Lamp", "owns")])
+
+    def choose(state, questions):
+        (key,) = state
+        assert key == "tool/desk-lamps"
+        assert "tool/desk-lamp" in questions[key][1]
+        return {key: "tool/desk-lamp"}
+
+    monkeypatch.setattr("pre_cortex.db.choose", choose)
+    assert write(db, [fact("Rae", "Desk Lamps", "uses")])
+    assert not write(db, [fact("Rae", "Desk Lamps", "uses")])
+    assert db.execute("SELECT count(*) FROM nodes").fetchone()[0] == 2
+    assert db.execute("SELECT dst FROM edges WHERE rel='uses'").fetchone()[0] == (
+        "tool/desk-lamp"
+    )
+    assert db.execute("SELECT count(*) FROM edge_sources").fetchone()[0] == 2
+
+    monkeypatch.setattr("pre_cortex.db.choose", lambda *_: None)
+    assert write(db, [fact("Rae", "Desk lamp light")])
+    assert db.execute("SELECT count(*) FROM nodes").fetchone()[0] == 3
+
+
+def test_recall_ranks_scoped_evidence_for_query(db, monkeypatch):
+    store(db, "Rae uses a desk lamp.", triples=[fact("Rae", "Desk Lamp")])
+    store(db, "Rae uses a map.", triples=[fact("Rae", "Map")])
+    store(
+        db,
+        "Rae uses a private notebook.",
+        collection="private",
+        triples=[fact("Rae", "Notebook")],
+    )
+
+    def choose(state, questions):
+        assert state["query"] == "Rae"
+        assert "Notebook" not in str(state)
+        return {
+            key: "useful" if "Desk Lamp" in text else "irrelevant"
+            for key, text in state["facts"].items()
+        }
+
+    monkeypatch.setattr("pre_cortex.retrieve.choose", choose)
+    result = recall(db, "Rae", scope="chats")
+    assert result.status == "strong"
+    assert "Desk Lamp" in result.facts and "Map" not in result.facts
+    assert "[from Chat, chats]" in result.facts
+    assert db.execute("SELECT count(*) FROM edges").fetchone()[0] == 3
+
+
+def test_decision_api_validates_and_abstains():
+    state = {"query": "What lights my desk?"}
+    questions = {"0": ("Useful?", {"yes": "Yes", "no": "No"})}
+    with patch("pre_cortex.decide.HTTPConnection") as connection:
+        client = connection.return_value
+        response = client.getresponse.return_value
+        response.status = 200
+        for choice, probability, expected in (
+            ("yes", 0.91, {"0": "yes"}),
+            ("no", 0.63, {}),
+            ("unknown", 1, None),
+        ):
+            response.read.return_value = json.dumps(
+                {
+                    "answers": {
+                        "0": {
+                            "type": "choice",
+                            "choice": choice,
+                            "probabilities": {choice: probability},
+                        }
+                    }
+                }
+            ).encode()
+            assert decide.choose(state, questions) == expected
+        method, path, body, _ = client.request.call_args.args
+        assert (method, path) == ("POST", "/v1/systemone")
+        assert json.loads(body)["model"] == "tev1:4b"
+        client.getresponse.side_effect = TimeoutError
+        assert decide.choose(state, questions) is None
 
 
 def test_semantic_recall_budget_and_usage(db):
@@ -180,7 +262,8 @@ def test_relevance_and_conflicts_are_scoped(db):
         collection="updates",
         triples=[fact("Rae", "Compass", "not_owns")],
     )
-    both = recall(db, "Compass")
+    with patch("pre_cortex.retrieve.choose", side_effect=AssertionError):
+        both = recall(db, "Compass")
     assert both.status == "conflict"
     assert "-owns->" in both.facts and "-not_owns->" in both.facts
     limited = recall(db, "Compass", budget=1)
